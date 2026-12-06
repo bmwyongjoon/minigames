@@ -1,0 +1,616 @@
+<title>우주탈출</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Orbitron:wght@500;700&display=swap">
+<style>
+  /* VOICE occasion: a tiny arcade cabinet, quiet outside, sharp inside
+     IDEA a radar scope in a dark console: the arena is the screen, everything else is bezel
+     PICTURE the square arena itself, ship and bullets drawn bright on deep space
+     COLOUR outer #0b0d14, arena #050712, ship cyan #7ef9ff, bullets warm red/amber/pink/violet
+     TYPE Orbitron for numbers, Do Hyeon for Korean
+     LAYOUT one centered column: HUD row, square arena, help + mute row; scales down on phones */
+  :root {
+    --page: #0b0d14;
+    --bezel: #151927;
+    --edge: #262c40;
+    --ink: #e8ecf7;
+    --muted: #8590ab;
+    --accent: #7ef9ff;
+    --gold: #ffd166;
+    --num: "Orbitron", "Do Hyeon", system-ui, sans-serif;
+    --kr: "Do Hyeon", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(ellipse at 50% 40%, #121626 0%, var(--page) 70%);
+    background-color: var(--page);
+    color: var(--ink);
+    font-family: var(--kr);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 12px;
+  }
+  .console { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: var(--size, 400px); }
+  .hud { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; }
+  .hud .label { font-size: 13px; color: var(--muted); letter-spacing: .02em; }
+  .hud .val { font-family: var(--num); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .time { text-align: center; }
+  .time .val { font-size: 30px; line-height: 1; color: var(--ink); }
+  .best { text-align: left; }
+  .best .val { font-size: 16px; color: var(--gold); }
+  .phase { text-align: right; }
+  .phase .val { font-size: 16px; color: var(--accent); }
+  .arena {
+    position: relative;
+    width: var(--size, 400px);
+    height: var(--size, 400px);
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px var(--edge), 0 0 0 8px var(--bezel), 0 0 0 9px var(--edge), 0 20px 60px rgba(0,0,0,.6);
+    margin: 9px 0;
+  }
+  canvas { display: block; width: 100%; height: 100%; border-radius: 6px; }
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    background: rgba(5, 7, 18, .62);
+    border-radius: 6px;
+    text-align: center;
+    padding: 16px;
+  }
+  .overlay[hidden] { display: none; }
+  .overlay h1 { margin: 0; font-family: var(--num); font-weight: 700; font-size: clamp(22px, 7vw, 30px); letter-spacing: .04em; color: var(--ink); }
+  .overlay .big { font-family: var(--num); font-weight: 700; font-size: clamp(30px, 10vw, 44px); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .overlay .sub { font-size: 17px; color: var(--muted); }
+  .overlay .record { font-size: 19px; color: var(--gold); }
+  .overlay h1.kr { font-family: var(--kr); font-weight: normal; font-size: clamp(30px, 9vw, 42px); }
+  #overOverlay { gap: 2px; background: rgba(5, 7, 18, .78); }
+  #overOverlay h1 { font-size: clamp(16px, 5vw, 20px); color: var(--muted); }
+  #overOverlay .big { font-size: clamp(26px, 8vw, 36px); line-height: 1.15; }
+  #overOverlay button { margin-top: 8px; padding: 8px 20px; min-height: 40px; }
+  .ranks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-rows: repeat(5, auto); grid-template-columns: 1fr 1fr; grid-auto-flow: column; column-gap: 12px; row-gap: 2px; width: min(100%, 360px); }
+  @media (max-width: 480px) { .ranks .d { display: none; } .ranks { width: min(100%, 260px); } }
+  .ranks li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 4px; align-items: baseline; font-size: 14px; color: var(--muted); padding: 1px 6px; border-radius: 4px; text-align: left; }
+  .ranks .n { color: var(--muted); }
+  .ranks .t { font-family: var(--num); font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; text-align: right; white-space: nowrap; }
+  .ranks .d { font-size: 12px; white-space: nowrap; }
+  .ranks li.me { background: rgba(255, 209, 102, .16); }
+  .ranks li.me .n, .ranks li.me .t { color: var(--gold); }
+  .ranks li.empty .t { color: var(--edge); }
+  .overlay button {
+    margin-top: 10px;
+    font: 18px var(--kr);
+    color: #04121a;
+    background: var(--accent);
+    border: 0;
+    border-radius: 6px;
+    padding: 10px 22px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .overlay button:hover { filter: brightness(1.1); }
+  .overlay button:focus-visible, .mute:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .help { font-size: 14px; color: var(--muted); }
+  .help b { color: var(--ink); font-weight: normal; }
+  .mute {
+    font: 14px var(--kr);
+    color: var(--ink);
+    background: var(--bezel);
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    padding: 6px 12px;
+    min-height: 34px;
+    cursor: pointer;
+  }
+  .mute[aria-pressed="true"] { color: var(--muted); }
+</style>
+
+<div class="console" id="console">
+  <div class="hud">
+    <div class="best"><div class="label">최고 기록</div><div class="val" id="best">0.00s</div></div>
+    <div class="time"><div class="val" id="time">0.00s</div></div>
+    <div class="phase"><div class="label">페이즈</div><div class="val" id="phase">1</div></div>
+  </div>
+  <div class="arena" id="arena">
+    <canvas id="game" aria-label="우주탈출 게임 화면"></canvas>
+    <div class="overlay" id="startOverlay">
+      <h1 class="kr">우주탈출</h1>
+      <div class="sub">가운데 작은 점(코어)만 맞지 않으면 돼요</div>
+      <div class="sub">방향키나 WASD를 누르면 바로 시작</div>
+    </div>
+    <div class="overlay" id="overOverlay" hidden>
+      <h1>GAME OVER</h1>
+      <div class="big" id="overTime">0.00s</div>
+      <div class="record" id="overRecord">첫 기록이에요</div>
+      <ol class="ranks" id="ranks"></ol>
+      <button id="retry" type="button">다시 하기 (R)</button>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="help"><b>방향키 / WASD</b> 이동 · <b>Shift</b> 천천히 · <b>R</b> 재시작 · <b>M</b> 소리</div>
+    <button class="mute" id="mute" type="button" aria-pressed="false">소리 켜짐</button>
+  </div>
+</div>
+
+<script>
+{
+  // =====================================================================
+  //  1. 설정값 — 이 숫자들만 바꿔도 난이도가 바뀌어요
+  // =====================================================================
+  const CONFIG = {
+    arena: 400,            // 아레나 크기(게임 안의 단위). 화면에서는 자동으로 맞춰 줄어들어요
+    playerSpeed: 165,      // 우주선 이동 속도 (1초에 몇 칸)
+    slowFactor: 0.5,       // Shift를 누르고 있을 때 속도 배수 (0.5 = 절반)
+    coreRadius: 2.5,       // 피격 판정 코어 반지름 (작을수록 쉬움)
+    bulletSpeed: 105,      // 총알 기본 속도
+    speedGrowth: 0.022,    // 1초마다 총알 속도가 몇 배씩 늘어나는지 (0.022 = 2.2%)
+    speedMax: 2.3,         // 총알 속도 최대 배수
+    spawnStart: 0.62,      // 처음 패턴 발사 간격(초)
+    spawnDecay: 0.955,     // 1초마다 간격이 몇 배로 줄어드는지 (작을수록 빨리 어려워짐)
+    spawnMin: 0.12,        // 발사 간격 최소값(초)
+    graceTime: 0.8,        // 시작 직후 총알이 안 나오는 시간(초)
+    maxBullets: 450,       // 화면에 동시에 있을 수 있는 총알 수
+    phases: [0, 5, 10, 15, 20, 30, 45, 60], // 페이즈가 바뀌는 시각(초)
+  };
+
+  // =====================================================================
+  //  2. 테마 — 색만 바꾸고 싶으면 여기만 고치면 돼요
+  // =====================================================================
+  const THEME = {
+    space: ['#0a0f24', '#03040b'],     // 아레나 배경 (가운데 → 바깥)
+    grid: 'rgba(126, 249, 255, 0.045)',
+    star: '#c9d6ff',
+    ship: '#7ef9ff',
+    shipDark: '#2a8a9c',
+    core: '#ffffff',
+    flame: '#ffb347',
+    bullet: { single: '#ff5d73', aimed: '#ffb238', fan: '#ff7ce0', burst: '#ffe066', sweep: '#9d8cff', wall: '#7dff9b', ring: '#66c2ff' },
+    spark: ['#ffffff', '#7ef9ff', '#ffb347', '#ff5d73'],
+  };
+
+  const S = CONFIG.arena;
+  const $ = id => document.getElementById(id);
+  const cv = $('game'), ctx = cv.getContext('2d');
+  const ui = {
+    console: $('console'), time: $('time'), best: $('best'), phase: $('phase'),
+    start: $('startOverlay'), over: $('overOverlay'), overTime: $('overTime'),
+    overRecord: $('overRecord'), ranks: $('ranks'), retry: $('retry'), mute: $('mute'),
+  };
+
+  // 브라우저 저장소 (막혀 있어도 게임은 돌아가요)
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  };
+
+  // =====================================================================
+  //  3. 효과음 (Web Audio API) — 파일 없이 코드로 소리를 만들어요
+  // =====================================================================
+  const Sound = {
+    ctx: null, muted: store.get('coreDodge.muted', false), lastShot: 0,
+    unlock() {
+      if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    },
+    tone(freq, dur, { type = 'sine', vol = 0.1, to = null, delay = 0 } = {}) {
+      if (this.muted || !this.ctx) return;
+      const t0 = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(this.ctx.destination);
+      o.start(t0); o.stop(t0 + dur + 0.02);
+    },
+    noise(dur, vol) {
+      if (this.muted || !this.ctx) return;
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = 1400;
+      g.gain.value = vol;
+      src.buffer = buf;
+      src.connect(f).connect(g).connect(this.ctx.destination);
+      src.start();
+    },
+    shot() { // 너무 자주 울리지 않게 0.12초에 한 번만
+      const now = performance.now();
+      if (now - this.lastShot < 120) return;
+      this.lastShot = now;
+      this.tone(720, 0.05, { type: 'triangle', vol: 0.025, to: 540 });
+    },
+    start() { this.tone(440, 0.08, { type: 'triangle', vol: 0.06 }); this.tone(880, 0.1, { type: 'triangle', vol: 0.05, delay: 0.07 }); },
+    phase() { this.tone(523, 0.09, { type: 'sine', vol: 0.05 }); this.tone(784, 0.14, { type: 'sine', vol: 0.05, delay: 0.08 }); },
+    hit() { this.noise(0.45, 0.22); this.tone(220, 0.5, { type: 'sawtooth', vol: 0.08, to: 40 }); },
+    record() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.16, { type: 'square', vol: 0.035, delay: 0.25 + i * 0.09 })); },
+  };
+
+  // 순위표 (10등까지, 브라우저에 저장)
+  const RANK_KEY = 'spaceEscape.ranks', RANK_SIZE = 10;
+  function loadRanks() {
+    let r = store.get(RANK_KEY, null);
+    if (!Array.isArray(r)) {
+      r = [];
+      const old = store.get('coreDodge.best', 0); // 이전 버전의 최고 기록을 옮겨 와요
+      if (old > 0) r.push({ t: old, date: '이전', id: 1 });
+    }
+    return r.filter(e => e && typeof e.t === 'number').slice(0, RANK_SIZE);
+  }
+  const bestTime = () => game.ranks.length ? game.ranks[0].t : 0;
+
+  // =====================================================================
+  //  4. 게임 상태
+  // =====================================================================
+  const keys = new Set();
+  const game = {
+    state: 'ready',        // ready(시작 전) → play(플레이 중) → over(게임 오버)
+    time: 0, ranks: loadRanks(), myRank: -1,
+    phase: 1, spawnTimer: 0, deadAt: 0,
+    player: { x: S / 2, y: S * 0.62, tilt: 0 },
+    bullets: [], emitters: [], sparks: [], stars: [],
+    flash: 0,
+  };
+
+  // 별 배경 (한 번만 만들어 둬요)
+  for (let i = 0; i < 70; i++) {
+    game.stars.push({ x: Math.random() * S, y: Math.random() * S, r: Math.random() * 1.1 + 0.3, a: Math.random() * 0.5 + 0.15, v: Math.random() * 6 + 2 });
+  }
+
+  // =====================================================================
+  //  5. 도우미 함수
+  // =====================================================================
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  // 아레나 바깥 테두리 한 곳을 골라 줘요 (side: 0위 1오른쪽 2아래 3왼쪽)
+  function edgePoint(side = Math.floor(Math.random() * 4), pad = 6) {
+    const p = rand(20, S - 20);
+    if (side === 0) return { x: p, y: -pad, side };
+    if (side === 1) return { x: S + pad, y: p, side };
+    if (side === 2) return { x: p, y: S + pad, side };
+    return { x: -pad, y: p, side };
+  }
+  const angleTo = (from, to) => Math.atan2(to.y - from.y, to.x - from.x);
+  const speedMul = () => Math.min(CONFIG.speedMax, 1 + game.time * CONFIG.speedGrowth);
+
+  function addBullet(x, y, angle, speed, color, r = 3.4) {
+    if (game.bullets.length >= CONFIG.maxBullets) return;
+    game.bullets.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r, color });
+  }
+
+  // =====================================================================
+  //  6. 탄막 패턴 목록 — 새 패턴은 여기에 하나 더 추가하면 끝!
+  //     from: 몇 초부터 나오는지 / weight: 얼마나 자주 뽑히는지 / fire: 실제로 쏘는 방법
+  // =====================================================================
+  const PATTERNS = [
+    { name: 'single', from: 0, weight: 5, fire() {        // 단발 직선: 아레나 안쪽 아무 곳을 향해
+        const e = edgePoint();
+        const target = { x: rand(S * 0.2, S * 0.8), y: rand(S * 0.2, S * 0.8) };
+        addBullet(e.x, e.y, angleTo(e, target), CONFIG.bulletSpeed * speedMul() * rand(0.85, 1.2), THEME.bullet.single);
+    } },
+    { name: 'aimed', from: 3, weight: 4, fire() {          // 조준 사격: 우주선을 노려요
+        const e = edgePoint();
+        addBullet(e.x, e.y, angleTo(e, game.player), CONFIG.bulletSpeed * speedMul() * 1.1, THEME.bullet.aimed);
+    } },
+    { name: 'fan', from: 9, weight: 3, fire() {            // 부채꼴: 우주선 쪽으로 퍼져요
+        const e = edgePoint();
+        const n = game.time > 25 ? 7 : 5, spread = 0.16;
+        const base = angleTo(e, game.player);
+        for (let i = 0; i < n; i++) addBullet(e.x, e.y, base + (i - (n - 1) / 2) * spread, CONFIG.bulletSpeed * speedMul() * 0.9, THEME.bullet.fan);
+    } },
+    { name: 'burst', from: 15, weight: 3, fire() {         // 연사: 같은 곳에서 조준탄 여러 발
+        const e = edgePoint();
+        game.emitters.push({ x: e.x, y: e.y, life: 0.5, rate: 0.1, acc: 0.1, kind: 'burst' });
+    } },
+    { name: 'sweep', from: 17, weight: 2, fire() {         // 회전 탄막: 한 점에서 부채를 쓸듯이 회전
+        const e = edgePoint(undefined, 2);
+        const inward = [Math.PI / 2, Math.PI, -Math.PI / 2, 0][e.side];
+        game.emitters.push({ x: e.x, y: e.y, life: 1.6, rate: 0.07, acc: 0, kind: 'sweep', base: inward, t: 0, dir: Math.random() < 0.5 ? 1 : -1 });
+    } },
+    { name: 'ring', from: 24, weight: 2, fire() {          // 원형 탄: 모서리 근처에서 사방으로 터져요
+        const cx = pickOne([10, S - 10]), cy = pickOne([10, S - 10]);
+        const n = 18, off = Math.random() * Math.PI;
+        for (let i = 0; i < n; i++) addBullet(cx, cy, off + (i / n) * Math.PI * 2, CONFIG.bulletSpeed * speedMul() * 0.75, THEME.bullet.ring, 3);
+    } },
+    { name: 'wall', from: 30, weight: 1, fire() {          // 벽: 한 줄로 밀려오고 빈틈 하나
+        const side = Math.floor(Math.random() * 4);
+        const gap = rand(60, S - 60), gapW = 54;
+        const ang = [Math.PI / 2, Math.PI, -Math.PI / 2, 0][side];
+        for (let p = 8; p < S; p += 20) {
+          if (Math.abs(p - gap) < gapW / 2) continue;
+          const pt = [{ x: p, y: -6 }, { x: S + 6, y: p }, { x: p, y: S + 6 }, { x: -6, y: p }][side];
+          addBullet(pt.x, pt.y, ang, CONFIG.bulletSpeed * speedMul() * 0.55, THEME.bullet.wall, 3);
+        }
+    } },
+  ];
+
+  // 시간이 갈수록 강한 패턴이 섞이도록, 열린 패턴 중 가중치로 하나를 뽑아요
+  function firePattern() {
+    const open = PATTERNS.filter(p => game.time >= p.from);
+    let total = open.reduce((s, p) => s + p.weight, 0), r = Math.random() * total;
+    for (const p of open) { r -= p.weight; if (r <= 0) { p.fire(); break; } }
+    Sound.shot();
+  }
+
+  function updateEmitters(dt) {
+    for (const em of game.emitters) {
+      em.life -= dt; em.acc += dt;
+      if (em.kind === 'sweep') em.t += dt;
+      while (em.acc >= em.rate && em.life > 0) {
+        em.acc -= em.rate;
+        if (em.kind === 'burst') {
+          addBullet(em.x, em.y, angleTo(em, game.player), CONFIG.bulletSpeed * speedMul() * 1.25, THEME.bullet.burst, 3);
+        } else if (em.kind === 'sweep') {
+          const a = em.base + em.dir * Math.sin(em.t * 2.4) * 1.2;
+          addBullet(em.x, em.y, a, CONFIG.bulletSpeed * speedMul() * 0.85, THEME.bullet.sweep, 3);
+          addBullet(em.x, em.y, a + 0.5, CONFIG.bulletSpeed * speedMul() * 0.85, THEME.bullet.sweep, 3);
+        }
+      }
+    }
+    game.emitters = game.emitters.filter(em => em.life > 0);
+  }
+
+  // =====================================================================
+  //  7. 게임 흐름: 시작 / 진행 / 게임 오버
+  // =====================================================================
+  function resetGame() {
+    game.time = 0; game.phase = 1; game.spawnTimer = CONFIG.graceTime;
+    game.player.x = S / 2; game.player.y = S * 0.62; game.player.tilt = 0;
+    game.bullets = []; game.emitters = []; game.sparks = []; game.flash = 0;
+  }
+
+  function startGame() {
+    Sound.unlock();
+    resetGame();
+    game.state = 'play';
+    ui.start.hidden = true; ui.over.hidden = true;
+    Sound.start();
+    updateHUD();
+  }
+
+  function gameOver() {
+    game.state = 'over';
+    game.deadAt = performance.now();
+    const p = game.player;
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2, v = rand(40, 230);
+      game.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.4, 0.9), max: 0.9, color: pickOne(THEME.spark) });
+    }
+    game.flash = 1;
+    Sound.hit();
+    game.time = Math.floor(game.time * 100) / 100; // 화면 기록과 순위표 기록을 똑같이
+    const d = new Date();
+    const entry = { t: game.time, date: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), id: Date.now() };
+    game.ranks.push(entry);
+    game.ranks.sort((a, b) => b.t - a.t);
+    game.ranks = game.ranks.slice(0, RANK_SIZE);
+    game.myRank = game.ranks.findIndex(r => r.id === entry.id); // 10등 밖이면 -1
+    store.set(RANK_KEY, game.ranks);
+    if (game.myRank === 0) Sound.record();
+    ui.overTime.textContent = fmt(game.time);
+    ui.overRecord.textContent = game.myRank === 0 ? '새 1등 기록!' : game.myRank > 0 ? (game.myRank + 1) + '등에 올랐어요' : '아쉽게 10등 밖이에요';
+    ui.overRecord.style.color = game.myRank >= 0 ? '' : 'var(--muted)';
+    renderRanks();
+    ui.over.hidden = false;
+    updateHUD();
+  }
+
+  function update(dt) {
+    // 별은 항상 천천히 흘러가요
+    for (const s of game.stars) { s.y += s.v * dt; if (s.y > S) { s.y = 0; s.x = Math.random() * S; } }
+    for (const sp of game.sparks) { sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vx *= 0.96; sp.vy *= 0.96; sp.life -= dt; }
+    game.sparks = game.sparks.filter(sp => sp.life > 0);
+    game.flash = Math.max(0, game.flash - dt * 3);
+
+    if (game.state !== 'play') {
+      if (game.state === 'over') moveBullets(dt * 0.25); // 게임 오버 뒤엔 총알이 느리게 흘러가요
+      if (game.state === 'ready') { // 시작 화면: 총알이 화면 안을 맴돌아요
+        for (const b of game.bullets) { b.x = (b.x + b.vx * dt + S) % S; b.y = (b.y + b.vy * dt + S) % S; }
+      }
+      return;
+    }
+
+    game.time += dt;
+
+    // 페이즈 계산
+    let ph = 1;
+    CONFIG.phases.forEach((t, i) => { if (game.time >= t) ph = i + 1; });
+    if (ph !== game.phase) { game.phase = ph; Sound.phase(); }
+
+    // 우주선 이동 (8방향, 대각선도 같은 속도)
+    let dx = 0, dy = 0;
+    if (keys.has('left')) dx -= 1;
+    if (keys.has('right')) dx += 1;
+    if (keys.has('up')) dy -= 1;
+    if (keys.has('down')) dy += 1;
+    if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+    const p = game.player, m = 9;
+    const spd = CONFIG.playerSpeed * (keys.has('slow') ? CONFIG.slowFactor : 1); // Shift = 정밀 이동
+    p.x = Math.max(m, Math.min(S - m, p.x + dx * spd * dt));
+    p.y = Math.max(m, Math.min(S - m, p.y + dy * spd * dt));
+    p.tilt += (dx - p.tilt) * Math.min(1, dt * 12);
+
+    // 패턴 발사
+    game.spawnTimer -= dt;
+    if (game.spawnTimer <= 0) {
+      firePattern();
+      game.spawnTimer += Math.max(CONFIG.spawnMin, CONFIG.spawnStart * Math.pow(CONFIG.spawnDecay, game.time));
+    }
+    updateEmitters(dt);
+    moveBullets(dt);
+
+    // 충돌 판정: 총알 원 vs 우주선 가운데 코어
+    for (const b of game.bullets) {
+      const ddx = b.x - p.x, ddy = b.y - p.y, rr = b.r + CONFIG.coreRadius;
+      if (ddx * ddx + ddy * ddy < rr * rr) { gameOver(); break; }
+    }
+  }
+
+  function moveBullets(dt) {
+    for (const b of game.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
+    game.bullets = game.bullets.filter(b => b.x > -30 && b.x < S + 30 && b.y > -30 && b.y < S + 30);
+  }
+
+  // =====================================================================
+  //  8. 그리기
+  // =====================================================================
+  function drawBackground() {
+    const g = ctx.createRadialGradient(S / 2, S / 2, 20, S / 2, S / 2, S * 0.75);
+    g.addColorStop(0, THEME.space[0]); g.addColorStop(1, THEME.space[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = THEME.grid; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 40; i < S; i += 40) { ctx.moveTo(i + 0.5, 0); ctx.lineTo(i + 0.5, S); ctx.moveTo(0, i + 0.5); ctx.lineTo(S, i + 0.5); }
+    ctx.stroke();
+    ctx.fillStyle = THEME.star;
+    for (const s of game.stars) { ctx.globalAlpha = s.a; ctx.fillRect(s.x, s.y, s.r, s.r); }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawShip() {
+    const p = game.player, t = performance.now() / 1000;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    // 엔진 불꽃
+    const fl = 5 + Math.sin(t * 40) * 1.5;
+    ctx.fillStyle = THEME.flame; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.moveTo(-3, 7); ctx.lineTo(0, 7 + fl); ctx.lineTo(3, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+    // 기체 (좌우로 움직이면 살짝 기울어요)
+    ctx.scale(1 - Math.abs(p.tilt) * 0.18, 1);
+    ctx.fillStyle = THEME.shipDark;
+    ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(10, 8); ctx.lineTo(0, 5); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = THEME.ship;
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(4.5, 6); ctx.lineTo(0, 4); ctx.lineTo(-4.5, 6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // 코어 (실제 피격 판정 위치)
+    ctx.fillStyle = THEME.core;
+    ctx.beginPath(); ctx.arc(p.x, p.y, CONFIG.coreRadius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 80, 110, .9)'; ctx.lineWidth = keys.has('slow') ? 1.6 : 1;
+    ctx.beginPath(); ctx.arc(p.x, p.y, CONFIG.coreRadius + 1.6, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  function drawBullets() {
+    for (const b of game.bullets) {
+      ctx.fillStyle = b.color; ctx.globalAlpha = 0.28;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.45, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawSparks() {
+    for (const sp of game.sparks) {
+      ctx.globalAlpha = Math.max(0, sp.life / sp.max);
+      ctx.fillStyle = sp.color;
+      ctx.fillRect(sp.x - 1.5, sp.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    if (game.flash > 0) { ctx.fillStyle = `rgba(255, 255, 255, ${game.flash * 0.35})`; ctx.fillRect(0, 0, S, S); }
+  }
+
+  function draw() {
+    drawBackground();
+    drawBullets();
+    if (game.state !== 'over') drawShip();
+    drawSparks();
+  }
+
+  const fmt = t => t.toFixed(2) + 's';
+  function renderRanks() {
+    const rows = [];
+    for (let i = 0; i < RANK_SIZE; i++) {
+      const r = game.ranks[i];
+      const cls = (i === game.myRank ? 'me' : '') + (r ? '' : ' empty');
+      rows.push(`<li class="${cls}"><span class="n">${i + 1}등</span><span class="d">${r ? String(r.date).replace(/[<>&"']/g, '') : ''}</span><span class="t">${r ? fmt(r.t) : '-'}</span></li>`);
+    }
+    ui.ranks.innerHTML = rows.join('');
+  }
+  function updateHUD() {
+    ui.time.textContent = fmt(game.time);
+    ui.best.textContent = fmt(bestTime());
+    ui.phase.textContent = game.phase;
+  }
+
+  // =====================================================================
+  //  9. 화면 크기 맞추기 + 메인 루프
+  // =====================================================================
+  function fit() {
+    const avail = Math.min(window.innerWidth - 32 - 18, window.innerHeight - 24 - 110 - 18);
+    const size = Math.max(200, Math.min(400, Math.floor(avail)));
+    ui.console.style.setProperty('--size', size + 'px');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
+    ctx.setTransform(cv.width / S, 0, 0, cv.height / S, 0, 0);
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(1 / 30, (now - last) / 1000);
+    last = now;
+    update(dt);
+    draw();
+    if (game.state === 'play') ui.time.textContent = fmt(game.time), ui.phase.textContent = game.phase;
+    requestAnimationFrame(loop);
+  }
+
+  // 시작 화면에도 총알이 몇 개 흘러가게 해서 분위기를 보여줘요
+  for (let i = 0; i < 14; i++) {
+    const a = rand(0, Math.PI * 2);
+    game.bullets.push({ x: rand(30, S - 30), y: rand(30, S - 30), vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, r: 3.4, color: pickOne(Object.values(THEME.bullet)) });
+  }
+  updateHUD();
+  requestAnimationFrame(loop);
+
+  // =====================================================================
+  //  10. 키보드 / 버튼
+  // =====================================================================
+  const KEYMAP = {
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+    ShiftLeft: 'slow', ShiftRight: 'slow',
+  };
+  const canRestart = () => performance.now() - game.deadAt > 350; // 맞는 순간 실수로 재시작되지 않게
+
+  window.addEventListener('keydown', e => {
+    const dir = KEYMAP[e.code];
+    if (dir || e.code === 'Space') e.preventDefault();
+    if (dir) keys.add(dir);
+    if (e.code === 'KeyM') { toggleMute(); return; }
+    if (game.state === 'ready' && dir && dir !== 'slow') startGame();
+    else if (game.state === 'over' && canRestart() && (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Space')) startGame();
+    else if (game.state === 'play' && e.code === 'KeyR') startGame();
+  });
+  window.addEventListener('keyup', e => { const dir = KEYMAP[e.code]; if (dir) keys.delete(dir); });
+  window.addEventListener('blur', () => keys.clear());
+  ui.retry.addEventListener('click', () => { if (canRestart()) startGame(); ui.retry.blur(); });
+  ui.start.addEventListener('click', startGame);
+
+  function toggleMute() {
+    Sound.muted = !Sound.muted;
+    store.set('coreDodge.muted', Sound.muted);
+    renderMute();
+    if (!Sound.muted) { Sound.unlock(); Sound.tone(660, 0.08, { type: 'triangle', vol: 0.05 }); }
+  }
+  function renderMute() {
+    ui.mute.textContent = Sound.muted ? '소리 꺼짐' : '소리 켜짐';
+    ui.mute.setAttribute('aria-pressed', String(Sound.muted));
+  }
+  ui.mute.addEventListener('click', () => { toggleMute(); ui.mute.blur(); });
+  renderMute();
+}
+</script>
