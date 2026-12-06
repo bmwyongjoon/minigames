@@ -26,10 +26,10 @@ const CONFIG = {
   visibleDogs: 7,          // 화면에 줄 서 있는 강아지 수
   // 기본 모드 (시간 게이지)
   gaugeStart: 0.7,         // 시작할 때 게이지 (1 = 가득)
-  gaugeGain: 0.07,         // 하나 맞힐 때마다 차는 양
-  drainStart: 0.16,        // 1초에 줄어드는 양 (처음)
-  drainPerHit: 0.0045,     // 하나 맞힐 때마다 줄어드는 속도가 이만큼 빨라짐
-  drainMax: 0.75,          // 줄어드는 속도 최대치
+  gaugeGain: 0.08,         // 하나 맞힐 때마다 차는 양
+  drainStart: 0.12,        // 1초에 줄어드는 양 (처음)
+  drainPerHit: 0.0022,     // 하나 맞힐 때마다 줄어드는 속도가 이만큼 빨라짐
+  drainMax: 0.42,          // 줄어드는 속도 최대치 (0.42면 1초에 약 5마리는 맞혀야 버팀)
   // 100 챌린지
   challengeCount: 100,     // 분류할 강아지 수
   missFreeze: 0.5,         // 틀리면 멈추는 시간 (초)
@@ -97,6 +97,8 @@ const Sound = {
     this.tone(f * 2, 0.05, 'sine', 0.08);
   },
   milestone() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.16, 'square', 0.07, null, i * 0.06)); },
+  tick() { this.tone(1400, 0.04, 'square', 0.06); },
+  timeUp() { this.tone(700, 0.5, 'triangle', 0.25, 200); this.tone(350, 0.5, 'sine', 0.15, 100); },
   miss() { this.tone(180, 0.28, 'square', 0.16, 90); this.tone(120, 0.3, 'sawtooth', 0.08, 70); },
   over() { [523, 392, 330, 262].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.22, null, i * 0.13)); },
   clear() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.22, null, i * 0.08)); },
@@ -212,7 +214,10 @@ function wrong(front) {
   front.wob = 1; front.q = 1;
   shake = 12; flash = 1; flashColor = '255,80,60';
   Sound.miss();
-  if (mode === 'basic') { G.over = true; G.overTimer = 0.9; G.overReason = '앗, 반대쪽이에요!'; }
+  if (mode === 'basic') {
+    G.over = true; G.overTimer = 1.1; G.overReason = '앗, 반대쪽이에요!';
+    popups.push({ text: '반대쪽이에요!', x: W / 2, y: 380, t: 0, big: true, color: C.orange });
+  }
   else {
     G.freeze = CONFIG.missFreeze;
     popups.push({ text: '+' + CONFIG.missPenalty.toFixed(0) + '초', x: W / 2 + 120, y: 560, t: 0, color: C.orange });
@@ -318,9 +323,14 @@ function update(dt) {
     const drain = Math.min(CONFIG.drainMax, CONFIG.drainStart + G.score * CONFIG.drainPerHit);
     G.gauge -= drain * dt;
     if (G.gauge <= 0) {
-      G.gauge = 0; G.over = true; G.overTimer = 0.9; G.overReason = '시간이 다 됐어요!';
-      if (G.queue[0]) { G.queue[0].wob = 1; G.queue[0].q = 1; }
-      Sound.miss(); shake = 10;
+      // 시간 초과는 틀린 것과 다르게 보여줘요 (물음표 없음)
+      G.gauge = 0; G.over = true; G.overTimer = 1.1; G.overReason = '시간이 다 됐어요!';
+      popups.push({ text: '⏰ 시간 끝!', x: W / 2, y: 380, t: 0, big: true, color: C.ink });
+      flash = 1; flashColor = '120,120,140';
+      Sound.timeUp();
+    } else if (G.gauge < 0.22) {
+      G.tickT = (G.tickT || 0) - dt;
+      if (G.tickT <= 0) { Sound.tick(); G.tickT = 0.3; }
     }
   }
 }
