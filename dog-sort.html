@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>왼쪽 오른쪽 멍멍</title>
+<title>길 잃은 강아지</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <style>
@@ -16,7 +16,7 @@
 <canvas id="game" width="540" height="960"></canvas>
 <script>
 /* =========================================================
-   왼쪽 오른쪽 멍멍 - 맨 앞 강아지가 보는 방향 키를 누르세요!
+   길 잃은 강아지 - 맨 앞 강아지가 보는 방향 키를 누르세요!
    ← / → (또는 A / D) : 강아지 보내기
    R : 다시하기   Esc : 모드 선택   M : 소리 켜기/끄기
    ========================================================= */
@@ -464,7 +464,7 @@ function drawMenu() {
   ctx.fillStyle = 'rgba(30,40,20,0.25)'; ctx.fillRect(0, 0, W, H);
   const hw = 500, hh = hw * IMG.hud.height / IMG.hud.width;
   ctx.drawImage(IMG.hud, 20, 70, hw, hh);
-  text('왼쪽 오른쪽 멍멍', W / 2, 150, 46, C.ink, 'center');
+  text('길 잃은 강아지', W / 2, 150, 46, C.ink, 'center');
   text('맨 앞 강아지가 바라보는 쪽 방향키를 눌러요!', W / 2, 250, 21, '#fff', 'center');
 
   const cards = [
