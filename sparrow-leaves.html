@@ -1,0 +1,462 @@
+<title>총총 참새</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+  /* Layout: one screen, the game canvas centered and scaled to fit; single deliberate autumn-afternoon look */
+  :root {
+    --page: #f3d9b8;
+    --ink: #4a2e1c;
+    --muted: #8a6248;
+    --accent: #d9542b;
+    --frame: #c98d5c;
+    --font-display: "Jua", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-display);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 12px;
+    box-sizing: border-box;
+  }
+  .wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; height: 100%; min-width: 0; }
+  canvas {
+    display: block;
+    border-radius: 14px;
+    box-shadow: 0 0 0 3px var(--frame), 0 18px 50px rgba(90, 45, 20, .25);
+    touch-action: none;
+    cursor: pointer;
+    max-width: 100%;
+  }
+  canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+  .help { color: var(--muted); font-size: 14px; text-align: center; letter-spacing: .02em; }
+  .help b { color: var(--ink); font-weight: normal; }
+</style>
+
+<div class="wrap" id="wrap">
+  <canvas id="game" width="480" height="720" tabindex="0" aria-label="총총 참새 게임 화면"></canvas>
+  <div class="help" id="help"><b>← →</b> 이동 · <b>↑</b> 또는 <b>스페이스</b> 점프 · <b>P</b> 일시정지</div>
+</div>
+
+<script>
+(() => {
+  // ===== 기본 설정 =====
+  const W = 480, H = 720;            // 게임 내부 크기 (화면에 맞게 자동 확대/축소)
+  const GROUND = H - 80;             // 땅의 높이
+  const FONT = '"Jua", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  const cv = document.getElementById('game');
+  const ctx = cv.getContext('2d');
+  const wrap = document.getElementById('wrap');
+  const help = document.getElementById('help');
+
+  // 화면 크기에 맞춰 캔버스 크기 조절
+  function fit() {
+    const availH = wrap.clientHeight - help.offsetHeight - 10;
+    const availW = wrap.parentElement.clientWidth - 32;
+    const scale = Math.max(0.3, Math.min(availW / W, availH / H));
+    cv.style.width = Math.floor(W * scale) + 'px';
+    cv.style.height = Math.floor(H * scale) + 'px';
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.floor(W * scale * dpr);
+    cv.height = Math.floor(H * scale * dpr);
+    ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  }
+  window.addEventListener('resize', fit);
+
+  // ===== 설정값: 이 숫자들만 바꾸면 난이도가 바뀌어요 =====
+  const CONFIG = {
+    moveSpeed: 420,        // 참새 이동 속도 (클수록 빠름)
+    jumpPower: 520,        // 점프 힘 (클수록 높이 뜀)
+    gravity: 1500,         // 떨어지는 힘 (클수록 빨리 내려옴)
+    levelEvery: 15,        // 몇 초마다 레벨 숫자가 오르는지 (화면 표시용)
+
+    // 낙엽 속도: 시작 속도에서 1초마다 조금씩 빨라지고, 최대 속도에서 멈춤
+    startSpeed: 250,       // 처음 떨어지는 속도
+    speedUpPerSec: 12,      // 1초마다 늘어나는 속도
+    maxSpeed: 650,         // 최대 속도
+
+    // 낙엽 개수: 낙엽이 나오는 간격(초)이 점점 짧아짐 = 동시에 더 많아짐
+    startGap: 0.38,         // 처음 낙엽 간격 (초)
+    gapShrinkPerSec: 0.011,// 1초마다 줄어드는 간격
+    minGap: 0.09,          // 가장 짧은 간격 (이보다 촘촘해지지 않음)
+
+    leafSway: 25,          // 낙엽이 좌우로 살랑이는 폭 (모양 연출, 난이도와 무관)
+    rankSize: 10,          // 기록 몇 등까지 보여줄지
+  };
+
+  // 기록(랭킹) 저장: 이 브라우저에만 저장됨
+  let ranks = [];
+  try { ranks = JSON.parse(localStorage.getItem('sparrow-ranks') || '[]'); } catch (e) { ranks = []; }
+  if (!Array.isArray(ranks)) ranks = [];
+  function saveRanks() { try { localStorage.setItem('sparrow-ranks', JSON.stringify(ranks)); } catch (e) {} }
+  function bestTime() { return ranks.length ? ranks[0].t : 0; }
+
+  // ===== 게임 상태 =====
+  let state = 'ready';   // ready(시작 전) / play(진행 중) / hit(맞는 순간) / pause(일시정지) / over(게임오버)
+  let bird, leaves, fallen, particles, time, spawnTimer, shake, myRank, hitTimer;
+
+  // 배경 구름, 먼 나무 (한 번만 만들어 둠)
+  const clouds = Array.from({ length: 5 }, (_, i) => ({ x: Math.random() * W, y: 60 + i * 55, s: .6 + Math.random() * .7, v: 6 + Math.random() * 10 }));
+  const trees = Array.from({ length: 9 }, (_, i) => ({
+    x: i * 60 - 10 + Math.random() * 20, r: 34 + Math.random() * 18,
+    c: ['#e0793a', '#c9512b', '#e9a640', '#b8452a'][i % 4]
+  }));
+
+  function reset() {
+    bird = { x: W / 2, y: GROUND - 22, vx: 0, face: 1, hurt: 0, hop: 0, jy: 0, vy: 0 };   // jy = 땅에서 뜬 높이
+    leaves = []; fallen = []; particles = [];
+    time = 0; hitTimer = 0;
+    spawnTimer = 0.5; shake = 0; myRank = -1;
+  }
+  reset();
+
+  // ===== 입력 (키보드 방향키로 이동, 클릭은 시작용) =====
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k === 'arrowup' || k === ' ') { e.preventDefault(); if (state === 'play' && !e.repeat) jump(); }
+    if (k === ' ' || k === 'enter') { e.preventDefault(); startOrRestart(); }
+    if (k === 'p') togglePause();
+    if (k === 'arrowleft' || k === 'arrowright') e.preventDefault();
+  });
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+  cv.addEventListener('pointerdown', () => { cv.focus(); if (state !== 'play') startOrRestart(); });
+
+  // 점프: 땅에 있을 때만 뛸 수 있음
+  function jump() {
+    if (bird.jy === 0) bird.vy = CONFIG.jumpPower;
+  }
+
+  function startOrRestart() {
+    if (state === 'ready' || state === 'over') { reset(); state = 'play'; }
+    else if (state === 'pause') state = 'play';
+  }
+  function togglePause() {
+    if (state === 'play') state = 'pause';
+    else if (state === 'pause') state = 'play';
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') state = 'pause'; });
+
+  // ===== 난이도: 시간이 지날수록 빨라지고, 동시에 많아짐 (숫자는 위 CONFIG에서 조절) =====
+  function level() { return 1 + Math.floor(time / CONFIG.levelEvery); }
+  function fallSpeed() { return Math.min(CONFIG.startSpeed + time * CONFIG.speedUpPerSec, CONFIG.maxSpeed); }
+  function spawnGap() { return Math.max(CONFIG.minGap, CONFIG.startGap - time * CONFIG.gapShrinkPerSec); }
+  function swayAmount() { return CONFIG.leafSway; }
+
+  const LEAF_COLORS = ['#d9542b', '#e8823a', '#f0b43c', '#b8452a', '#c9772f'];
+  function spawnLeaf() {
+    const size = 14 + Math.random() * 10;
+    const baseX = Math.random() * W;   // 화면 끝 구석까지 떨어지게 (구석에 숨기 방지)
+    leaves.push({
+      baseX, x: baseX, y: -30, size,
+      vy: fallSpeed() * (0.75 + Math.random() * 0.5),
+      sway: swayAmount() * (0.5 + Math.random() * 0.6),
+      freq: 1.5 + Math.random() * 1.8,
+      phase: Math.random() * 6.28,
+      t: 0,
+      rot: Math.random() * 6.28,
+      kind: Math.random() < 0.5 ? 'maple' : 'oval',   // 단풍잎 / 둥근잎
+      color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)]
+    });
+  }
+  function burst(x, y, colors, n, spd) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, s = Math.random() * spd;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: .5 + Math.random() * .5, color: colors[i % colors.length], size: 3 + Math.random() * 3 });
+    }
+  }
+
+  // ===== 매 프레임 계산 =====
+  function update(dt) {
+    clouds.forEach(c => { c.x += c.v * dt; if (c.x > W + 80) c.x = -80; });
+    particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; p.life -= dt; });
+    particles = particles.filter(p => p.life > 0);
+    fallen.forEach(f => f.life -= dt);
+    fallen = fallen.filter(f => f.life > 0);
+    shake = Math.max(0, shake - dt * 30);
+    if (state === 'hit') {           // 맞은 순간을 잠깐 보여준 뒤 기록 화면으로
+      hitTimer -= dt;
+      if (hitTimer <= 0) state = 'over';
+      return;
+    }
+    if (state !== 'play') return;
+
+    time += dt;   // 점수 = 버틴 시간
+
+    // 참새 이동 (방향키만)
+    let dir = 0;
+    if (keys['arrowleft']) dir -= 1;
+    if (keys['arrowright']) dir += 1;
+    bird.vx = dir * CONFIG.moveSpeed;
+    bird.x = Math.max(26, Math.min(W - 26, bird.x + bird.vx * dt));
+    if (bird.vx) { bird.face = Math.sign(bird.vx); bird.hop += dt * 16; } else bird.hop = 0;
+    bird.hurt = Math.max(0, bird.hurt - dt);
+    // 점프 계산: 위로 솟았다가 중력 때문에 다시 내려옴
+    if (bird.jy > 0 || bird.vy > 0) {
+      bird.vy -= CONFIG.gravity * dt;
+      bird.jy = Math.max(0, bird.jy + bird.vy * dt);
+      if (bird.jy === 0) bird.vy = 0;
+    }
+
+    // 낙엽 만들기
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) { spawnLeaf(); spawnTimer = spawnGap() * (0.6 + Math.random() * 0.8); }
+
+    // 낙엽 이동 + 부딪힘 확인
+    for (const l of leaves) {
+      l.t += dt;
+      l.y += l.vy * dt;
+      l.x = l.baseX + Math.sin(l.t * l.freq + l.phase) * l.sway;   // 바람에 흔들리며 떨어짐
+      l.rot = Math.sin(l.t * l.freq + l.phase) * 0.9;
+      if (state === 'play' && Math.hypot(l.x - bird.x, l.y - (bird.y - bird.jy - 6)) < l.size * .7 + 16) {
+        l.dead = true;
+        bird.hurt = 1;
+        shake = 10;
+        burst(bird.x, bird.y - 10, ['#8a5a3a', '#e9d3b0', l.color], 22, 240);
+        gameOver();   // 목숨 1개: 한 번 맞으면 끝
+      }
+      if (l.y > GROUND + 4 && !l.dead) {
+        l.dead = true;
+        fallen.push({ x: l.x, y: GROUND + 6 + Math.random() * 14, size: l.size * .8, rot: Math.random() * 6.28, kind: l.kind, color: l.color, life: 3 });
+      }
+    }
+    leaves = leaves.filter(l => !l.dead);
+  }
+
+  function gameOver() {
+    state = 'hit'; hitTimer = 0.9;
+    const final = Math.floor(time * 10) / 10;
+    time = final;   // 화면에 보이는 기록과 순위표 기록을 똑같이 맞춤
+    const d = new Date();
+    const entry = { t: final, date: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), id: Date.now() };
+    ranks.push(entry);
+    ranks.sort((a, b) => b.t - a.t);
+    ranks = ranks.slice(0, CONFIG.rankSize);   // 10등까지만 남김
+    myRank = ranks.findIndex(r => r.id === entry.id);   // 10등 밖이면 -1
+    saveRanks();
+  }
+
+  // ===== 그리기 =====
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, '#8fc6e8'); g.addColorStop(.65, '#f7d9a8'); g.addColorStop(1, '#f4b98a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 해
+    ctx.fillStyle = 'rgba(255, 236, 170, .55)';
+    ctx.beginPath(); ctx.arc(380, 120, 58, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#fff1c4';
+    ctx.beginPath(); ctx.arc(380, 120, 38, 0, 6.28); ctx.fill();
+    // 구름
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    for (const c of clouds) {
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, 34 * c.s, 14 * c.s, 0, 0, 6.28);
+      ctx.ellipse(c.x + 22 * c.s, c.y - 8 * c.s, 22 * c.s, 14 * c.s, 0, 0, 6.28);
+      ctx.ellipse(c.x - 20 * c.s, c.y - 4 * c.s, 18 * c.s, 11 * c.s, 0, 0, 6.28);
+      ctx.fill();
+    }
+    // 먼 가을 나무
+    for (const t of trees) {
+      ctx.fillStyle = '#7a4a2e';
+      ctx.fillRect(t.x - 4, GROUND - 60, 8, 60);
+      ctx.fillStyle = t.c;
+      ctx.globalAlpha = .85;
+      ctx.beginPath(); ctx.arc(t.x, GROUND - 60 - t.r * .5, t.r, 0, 6.28); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // 땅
+    ctx.fillStyle = '#b98a55'; ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = '#8fae4a'; ctx.fillRect(0, GROUND - 4, W, 10);
+    ctx.fillStyle = '#a77a48';
+    for (let x = 14; x < W; x += 41) ctx.fillRect(x, GROUND + 30 + (x % 3) * 10, 12, 4);
+  }
+
+  // 낙엽 모양: 단풍잎(뾰족 5갈래) 또는 둥근잎
+  function leafPath(kind, s) {
+    ctx.beginPath();
+    if (kind === 'maple') {
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * 6.28 - 1.57;
+        const r = i % 2 ? s * .45 : s;
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * .95);
+      }
+      ctx.closePath();
+    } else {
+      ctx.moveTo(0, -s);
+      ctx.quadraticCurveTo(s * .9, -s * .1, 0, s);
+      ctx.quadraticCurveTo(-s * .9, -s * .1, 0, -s);
+    }
+  }
+  function drawLeaf(l, alpha = 1) {
+    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = l.color;
+    leafPath(l.kind, l.size); ctx.fill();
+    // 잎맥과 꼭지
+    ctx.strokeStyle = 'rgba(90, 40, 20, .45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, -l.size * .7); ctx.lineTo(0, l.size * 1.2); ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  // 참새: 갈색 몸, 크림색 배, 노란 부리 (직접 그린 캐릭터)
+  function drawBird() {
+    const b = bird;
+    const hopY = (b.vx && b.jy === 0 ? Math.abs(Math.sin(b.hop)) * 6 : 0) + b.jy;
+    ctx.save(); ctx.translate(b.x, b.y);
+    // 그림자 (높이 뛸수록 작아짐)
+    ctx.fillStyle = 'rgba(70,40,20,.25)';
+    ctx.beginPath(); ctx.ellipse(0, 22, Math.max(8, 20 - hopY * .12), 4, 0, 0, 6.28); ctx.fill();
+    ctx.translate(0, -hopY);
+    ctx.scale(b.face, 1);   // 바라보는 방향으로 뒤집기
+    // 다리
+    ctx.strokeStyle = '#d18a4a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-4, 12); ctx.lineTo(-5, 21); ctx.moveTo(4, 12); ctx.lineTo(4, 21); ctx.stroke();
+    // 꼬리
+    ctx.fillStyle = '#6b4127';
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-32, -10); ctx.lineTo(-30, 2); ctx.closePath(); ctx.fill();
+    // 몸통 + 머리를 하나의 동그란 실루엣으로 (얼굴은 머리에만 하나)
+    ctx.fillStyle = '#9a6640';
+    ctx.beginPath(); ctx.ellipse(0, 2, 21, 15, 0, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.arc(13, -12, 13, 0, 6.28); ctx.fill();
+    // 배 (무늬 없이 크림색)
+    ctx.fillStyle = '#f1e2c6';
+    ctx.beginPath(); ctx.ellipse(6, 7, 13, 8, 0, 0, 6.28); ctx.fill();
+    // 날개 (뛸 때 살짝 퍼덕)
+    const flap = b.jy > 0 ? Math.sin(performance.now() / 40) * .5 : b.vx ? Math.sin(b.hop * 1.5) * .25 : 0;
+    ctx.save(); ctx.translate(-5, 0); ctx.rotate(-.15 + flap);
+    ctx.fillStyle = '#6b4127';
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, 6.28); ctx.fill();
+    ctx.restore();
+    // 머리 위 갈색 모자 부분
+    ctx.fillStyle = '#6b4127';
+    ctx.beginPath(); ctx.arc(13, -12, 13, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+    // 부리
+    ctx.fillStyle = '#e8a23a';
+    ctx.beginPath(); ctx.moveTo(24, -14); ctx.lineTo(33, -11); ctx.lineTo(24, -7); ctx.closePath(); ctx.fill();
+    // 볼터치
+    ctx.fillStyle = 'rgba(240, 120, 110, .45)';
+    ctx.beginPath(); ctx.ellipse(14, -6, 4, 2.5, 0, 0, 6.28); ctx.fill();
+    // 눈 (하나)
+    if (b.hurt > 0 || state === 'over') {
+      ctx.strokeStyle = '#1b120c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(15, -17); ctx.lineTo(20, -12); ctx.moveTo(20, -17); ctx.lineTo(15, -12); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#1b120c';
+      ctx.beginPath(); ctx.arc(18, -14, 3, 0, 6.28); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(19, -15.2, 1, 0, 6.28); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function text(str, x, y, size, color, align = 'center', shadow = 'rgba(255,255,255,.6)') {
+    ctx.font = `${size}px ${FONT}`;
+    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    if (shadow) { ctx.fillStyle = shadow; ctx.fillText(str, x + 1.5, y + 1.5); }
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+  }
+
+  function drawHUD() {
+    text(time.toFixed(1) + '초', 20, 34, 36, '#4a2e1c', 'left');
+    text('1등 ' + bestTime().toFixed(1) + '초', 20, 66, 16, '#7a5038', 'left');
+    text('레벨 ' + level(), W - 20, 34, 20, '#b8452a', 'right');
+  }
+
+  function panel(top, h) {
+    ctx.fillStyle = 'rgba(255, 246, 230, .9)';
+    ctx.strokeStyle = '#c98d5c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(40, top, W - 80, h, 18); ctx.fill(); ctx.stroke();
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    drawBackground();
+    fallen.forEach(f => drawLeaf(f, Math.min(1, f.life)));
+    leaves.forEach(l => drawLeaf(l));
+    drawBird();
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+      ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    if (state !== 'ready') drawHUD();
+    const blink = Math.sin(performance.now() / 300) > -0.3;
+
+    if (state === 'ready') {
+      panel(170, 290);
+      text('총총 참새', W / 2, 225, 50, '#b8452a', 'center', null);
+      text('가을바람에 낙엽이 쏟아져요!', W / 2, 285, 21, '#4a2e1c', 'center', null);
+      text('← → 로 피하고, ↑ 나 스페이스로 점프', W / 2, 317, 18, '#7a5038', 'center', null);
+      text('한 번 맞으면 끝! 오래 버틸수록 높은 점수', W / 2, 345, 18, '#7a5038', 'center', null);
+      if (blink) text('스페이스를 눌러 시작', W / 2, 395, 24, '#4a2e1c', 'center', null);
+      if (ranks.length) text('1등 기록 ' + bestTime().toFixed(1) + '초', W / 2, 432, 17, '#b8452a', 'center', null);
+    } else if (state === 'pause') {
+      panel(250, 130);
+      text('잠깐 쉬는 중', W / 2, 295, 34, '#4a2e1c', 'center', null);
+      text('P를 누르면 계속', W / 2, 340, 18, '#7a5038', 'center', null);
+    } else if (state === 'over') {
+      drawRanking();
+    }
+  }
+
+  // 게임오버 화면: 이번 기록 + 1~10등 표
+  function drawRanking() {
+    const top = 70, h = 560;
+    panel(top, h);
+    text('앗, 낙엽에 맞았어요!', W / 2, top + 40, 30, '#b8452a', 'center', null);
+    text(time.toFixed(1) + '초', W / 2, top + 90, 46, '#4a2e1c', 'center', null);
+    text(myRank === 0 ? '새 1등 기록!' : myRank > 0 ? (myRank + 1) + '등에 올랐어요' : '아쉽게 10등 밖이에요',
+      W / 2, top + 132, 20, myRank === 0 ? '#d9542b' : '#7a5038', 'center', null);
+
+    // 순위표
+    const tableTop = top + 168, rowH = 29;
+    ctx.fillStyle = 'rgba(201, 141, 92, .35)';
+    ctx.fillRect(64, tableTop - 6, W - 128, 1.5);
+    for (let i = 0; i < CONFIG.rankSize; i++) {
+      const y = tableTop + 12 + i * rowH;
+      const r = ranks[i];
+      if (i === myRank) {
+        ctx.fillStyle = 'rgba(240, 180, 60, .35)';
+        ctx.beginPath(); ctx.roundRect(60, y - rowH / 2 + 1, W - 120, rowH - 2, 8); ctx.fill();
+      }
+      const col = i === myRank ? '#b8452a' : '#4a2e1c';
+      text((i + 1) + '등', 84, y, 18, col, 'left', null);
+      text(r ? r.t.toFixed(1) + '초' : '-', W / 2 + 10, y, 18, col, 'right', null);
+      text(r ? r.date : '', W - 84, y, 15, '#8a6248', 'right', null);
+    }
+    const blink = Math.sin(performance.now() / 300) > -0.3;
+    if (blink) text('스페이스를 눌러 다시', W / 2, top + h - 30, 22, '#4a2e1c', 'center', null);
+  }
+
+  // ===== 게임 루프 (1초에 약 60번 계산하고 그리기) =====
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.033, (now - last) / 1000);  // 너무 큰 시간 간격은 잘라서 순간이동 방지
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  cv.focus();
+  requestAnimationFrame(loop);
+
+  // 테스트용 (게임에는 영향 없음)
+  window.__game = { get state() { return state; }, get time() { return time; }, get ranks() { return ranks; }, get bird() { return bird; }, get leafList() { return leaves; }, update: dt => update(dt), reset, setKey: (k, v) => { keys[k] = v; }, jump, CONFIG, get leaves() { return leaves.length; }, start: startOrRestart };
+})();
+</script>
