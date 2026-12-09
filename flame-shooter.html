@@ -37,7 +37,7 @@
     <img id="logo" alt="Flame Shooter" style="width:min(88%,420px);margin-bottom:4px">
     <div class="sub">굴러온 공을 잡고 링을 향해 <b>위로 휙!</b> 던지세요.<br>
       클린슛(림에 안 닿고 쏙) <b>3점</b> · 일반슛 <b>2점</b><br>
-      <span style="color:#7fc8ff">파란 공은 점수 2배</span><br>
+      <span style="color:#7fc8ff">파란 공은 점수 2배</span> · <span style="color:#ffb02e">종료 10초 전 더블 타임 2배</span><br>
       쿼터마다 누적 목표 점수를 넘겨야 다음 쿼터로!<br>
       1Q 50 · 2Q 120 · 3Q 180 · 4Q 250 → 보너스</div>
     <button id="start">시작</button>
@@ -85,6 +85,9 @@ const QUARTERS = [
   { name: 'B',  label: '보너스', time: 10, target: 0,  amp: 0,    speed: 0, bonus: true },
 ];
 const PT_CLEAN = 3, PT_NORMAL = 2, BLUE_MULT = 2;
+const DOUBLE_TIME = 10;        // 쿼터 끝나기 10초 전부터 모든 점수 2배
+const DOUBLE_IN_BONUS = true;   // 보너스 스테이지도 더블 타임 적용
+function isDouble() { const q = curQ(); if (q.bonus && !DOUBLE_IN_BONUS) return false; return (game.phase === 'play' || game.phase === 'wait') && game.time <= DOUBLE_TIME; }
 
 // ---------- 3D 공간 → 화면 (원근) ----------
 // 단위: 미터. x 좌우, y 높이, z 앞(0=나) → 안쪽(3=링)
@@ -304,12 +307,14 @@ function startReturn(b) {
 }
 function onGoal(b) {
   const clean = !b.touched;
-  let pts = (clean ? PT_CLEAN : PT_NORMAL) * (b.blue ? BLUE_MULT : 1);
+  const dbl = isDouble();
+  let pts = (clean ? PT_CLEAN : PT_NORMAL) * (b.blue ? BLUE_MULT : 1) * (dbl ? 2 : 1);
   game.score += pts;
   game.netKick = 1;
   sfx.swish(); sfx.score(clean);
   const p = proj(game.hoopX, RIM_Y, RIM_Z);
-  game.popups.push({ text: (clean ? '클린슛 +' : '+') + pts + (b.blue ? ' (x2)' : ''), x: p.x + 70, y: p.y + 40, t: 0, color: clean ? '#4dffa0' : '#ffe14d' });
+  game.popups.push({ text: (clean ? '클린슛 +' : '+') + pts, x: p.x + 70, y: p.y + 40, t: 0, color: dbl ? '#ff9a3c' : (clean ? '#4dffa0' : '#ffe14d') });
+  if (b.blue || dbl) game.popups.push({ text: [b.blue ? '파란 공 x2' : '', dbl ? 'DOUBLE x2' : ''].filter(Boolean).join(' · '), small: true, x: p.x + 70, y: p.y + 74, t: 0, color: '#fff' });
 }
 
 // ---------- 진행 ----------
@@ -332,6 +337,7 @@ function update(dt) {
   }
   game.popups.forEach(p => p.t += dt); game.popups = game.popups.filter(p => p.t < 1.1);
   game.netKick = Math.max(0, game.netKick - dt * 2.5);
+  game.dblFlash = Math.max(0, (game.dblFlash || 0) - dt);
 
   game.phaseT += dt;
   if (game.phase === 'intro') {
@@ -340,6 +346,7 @@ function update(dt) {
     const before = Math.ceil(game.time);
     game.time -= dt;
     if (game.time <= 3 && Math.ceil(game.time) < before && game.time > 0) sfx.beep(false);
+    if (before > DOUBLE_TIME && game.time <= DOUBLE_TIME && isDouble()) { game.dblFlash = 1.6; sfx.score(true); setTimeout(() => sfx.score(true), 180); }
     if (game.time <= 0) {
       game.time = 0; game.phase = 'wait'; game.phaseT = 0; sfx.buzzer();
       if (grab) { backToTray(grab.ball); grab = null; }
@@ -561,11 +568,35 @@ function drawGoal(q, ty, by) {
   g.fillStyle = 'rgba(0,0,0,.5)'; rr(150, by, 240, 8, 4); g.fill();
   g.fillStyle = left ? '#29e0ff' : '#4dffa0'; if (f > 0) { rr(150, by, 240 * f, 8, 4); g.fill(); }
 }
+function drawDouble() {
+  if (!isDouble()) return;
+  const t = performance.now() / 1000;
+  // 화면 가장자리 주황 불꽃 테두리
+  g.save(); g.globalAlpha = 0.35 + 0.2 * Math.sin(t * 8);
+  g.strokeStyle = '#ff7a1a'; g.lineWidth = 10; g.shadowColor = '#ff5a00'; g.shadowBlur = 30; g.strokeRect(5, 5, W - 10, H - 10); g.restore();
+  // 라벨
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const sc = 1 + 0.06 * Math.sin(t * 10);
+  g.save(); g.translate(CX, 178); g.scale(sc, sc);
+  g.font = 'bold 24px sans-serif'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.75)';
+  g.strokeText('🔥 DOUBLE TIME x2 🔥', 0, 0); g.fillStyle = '#ffb02e'; g.fillText('🔥 DOUBLE TIME x2 🔥', 0, 0);
+  g.restore();
+  // 시작 순간 크게
+  if (game.dblFlash > 0) {
+    const a = Math.min(1, game.dblFlash);
+    g.globalAlpha = a; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 400, W, 150);
+    g.font = 'bold 54px sans-serif'; g.fillStyle = '#ffb02e'; g.shadowColor = '#ff5a00'; g.shadowBlur = 24;
+    g.fillText('DOUBLE TIME!', CX, 455); g.shadowBlur = 0;
+    g.font = 'bold 22px sans-serif'; g.fillStyle = '#fff'; g.fillText('지금부터 모든 점수 2배!', CX, 510);
+    g.globalAlpha = 1;
+  }
+}
 function drawPopups() {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const p of game.popups) {
     const a = 1 - Math.max(0, p.t - 0.6) / 0.5;
-    g.globalAlpha = Math.max(0, a); g.font = 'bold 30px sans-serif'; g.fillStyle = p.color;
+    g.globalAlpha = Math.max(0, a); g.font = p.small ? 'bold 19px sans-serif' : 'bold 30px sans-serif'; g.fillStyle = p.color;
+    const w = g.measureText(p.text).width / 2 + 8; p.x = Math.max(w, Math.min(W - w, p.x));
     g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; g.strokeText(p.text, p.x, p.y - p.t * 50); g.fillText(p.text, p.x, p.y - p.t * 50);
   }
   g.globalAlpha = 1;
@@ -598,6 +629,7 @@ function draw() {
   if (grab) drawBall(grab.ball.sx, grab.ball.sy, 52, grab.ball.blue, grab.ball.rot);
   drawPopups();
   drawHUD();
+  drawDouble();
   // 처음 안내
   if (game.phase === 'play' && game.q === 0 && game.time > QUARTERS[0].time - 5 && !grab) {
     g.globalAlpha = 0.7 + 0.3 * Math.sin(performance.now() / 200);
