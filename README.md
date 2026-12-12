@@ -5,5 +5,6 @@
 - [길 잃은 강아지](https://bmwyongjoon.github.io/minigames/dog-sort.html)
 - [파워리듬](https://bmwyongjoon.github.io/minigames/power-rhythm.html)
 - [Flame Shooter](https://bmwyongjoon.github.io/minigames/flame-shooter.html)
+- [가디언즈 캐슬](https://bmwyongjoon.github.io/minigames/guardians-castle.html)
 
 파워리듬 음악: "Bow For Me" by Tricks & Traps (CC0, OpenGameArt)
