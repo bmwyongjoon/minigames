@@ -6,5 +6,6 @@
 - [파워리듬](https://bmwyongjoon.github.io/minigames/power-rhythm.html)
 - [Flame Shooter](https://bmwyongjoon.github.io/minigames/flame-shooter.html)
 - [가디언즈 캐슬](https://bmwyongjoon.github.io/minigames/guardians-castle.html)
+- [틀린그림 찾기 - 유럽 여행 편](https://bmwyongjoon.github.io/minigames/spot-diff.html)
 
 파워리듬 음악: "Bow For Me" by Tricks & Traps (CC0, OpenGameArt)
