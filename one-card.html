@@ -22,10 +22,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#1d1410;font-family:
 .card .ctr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:48px;line-height:1}
 .card .ctr.big{font-size:44px;font-weight:900}
 .card .art{position:absolute;left:12%;top:12%;width:76%;height:76%;background-size:contain;background-repeat:no-repeat;background-position:center}
-.card .jk{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:15px;letter-spacing:1px}
+.card .jk{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:17px;line-height:1.15;text-align:center;letter-spacing:1px}
 .card .jk b{font-size:44px}
-.card.jbw{color:#222}
-.card.jcol{color:#c0249b;background:linear-gradient(135deg,#fff7e0,#ffe3f6,#e0f0ff)}
+.card.jbw{color:#fff;background:linear-gradient(160deg,#4a4a4a,#111);border-color:#000}
+.card.jcol{color:#fff;background:linear-gradient(160deg,#ff4d4d,#ffb52e,#3ec46d,#3b8cff,#b04dff);border-color:#fff;text-shadow:0 1px 3px #0008}
 .card .jtag{position:absolute;left:6px;top:5px;font-size:12px;font-weight:900;writing-mode:vertical-rl;letter-spacing:-1px}
 .card.back{background:repeating-linear-gradient(45deg,#24357a 0 8px,#1c2a63 8px 16px);border:3px solid #f0d27a}
 .card.back.img{background-size:cover;background-position:center;border:2px solid #fff8}
@@ -203,6 +203,7 @@ function canCounter(t,c){
   if(!isAttack(c)) return false;
   if(t.j==='col') return isSA(c) || c.j==='bw';
   if(t.j==='bw')  return isSA(c) || c.j==='col';
+  if(isSA(t))     return !!c.j;                           // ♠A는 조커로만
   if(t.r===1)     return c.r===1 || !!c.j || (c.r===2 && c.s===t.s); // A(무늬 무관), 같은 무늬 2, 조커
   if(t.r===2)     return c.r===2 || !!c.j || (c.r===1 && c.s===t.s); // 2, 같은 무늬 A, 조커
   return false;
@@ -259,7 +260,7 @@ function cardEl(c, small){
     e.classList.add(c.j==='bw'?'jbw':'jcol');
     const art=ASSETS[c.j==='bw'?'jokerBW':'jokerCol'];
     e.innerHTML = `<div class="jtag">JOKER</div>` + (art?`<div class="art" style="background-image:url(${art})"></div>`:
-      `<div class="jk"><b>🃏</b>${c.j==='bw'?'흑백':'컬러'}</div>`);
+      `<div class="jk"><b>🃏</b>${c.j==='bw'?'흑백<br>조커':'컬러<br>조커'}</div>`);
     return e;
   }
   if(isRed(c)) e.classList.add('red');
@@ -716,7 +717,8 @@ const RULES=`<h2>규칙</h2><div class="rules">
 <b>공격 카드</b> (다음 사람이 먹어요, 받아치면 누적)<br>
 &nbsp;2 = 2장 · A = 3장 · ♠A = 5장 · 흑백 조커 = 5장 · 컬러 조커 = 7장<br>
 &nbsp;2 ← 2, <b>같은 무늬</b> A, 조커로 받아치기 (♥2 ← ♥A)<br>
-&nbsp;A (♠A 포함) ← A, <b>같은 무늬</b> 2, 조커로 받아치기 (♣A ← ♣2)<br>
+&nbsp;A ← A, <b>같은 무늬</b> 2, 조커로 받아치기 (♣A ← ♣2)<br>
+&nbsp;♠A ← <b>조커로만</b> 받아치기<br>
 &nbsp;흑백 조커 ← ♠A, 컬러 조커로 받아치기<br>
 &nbsp;컬러 조커 ← ♠A, 흑백 조커로 받아치기<br><br>
 <b>특수 카드</b><br>
