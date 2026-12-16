@@ -205,7 +205,7 @@ function canCounter(t,c){
   if(t.j==='bw')  return isSA(c) || c.j==='col';
   if(isSA(t))     return (!c.j && c.r===1) || !!c.j;      // 다른 A, 조커
   if(t.r===1)     return (!c.j && c.r===1) || !!c.j;      // A, ♠A, 조커
-  if(t.r===2)     return true;                            // 2, A, 조커
+  if(t.r===2)     return c.r===2 || !!c.j || (c.r===1 && c.s===t.s); // 2, 같은 무늬 A, 조커
   return false;
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
@@ -716,7 +716,7 @@ const RULES=`<h2>규칙</h2><div class="rules">
 • <b>${BANKRUPT}장</b> 이상 들고 있으면 파산(꼴찌)!<br><br>
 <b>공격 카드</b> (다음 사람이 먹어요, 받아치면 누적)<br>
 &nbsp;2 = 2장 · A = 3장 · ♠A = 5장 · 흑백 조커 = 5장 · 컬러 조커 = 7장<br>
-&nbsp;2 ← 2, A, 조커로 받아치기<br>
+&nbsp;2 ← 2, <b>같은 무늬</b> A, 조커로 받아치기 (♥2 ← ♥A)<br>
 &nbsp;A ← A, ♠A, 조커로 받아치기<br>
 &nbsp;♠A ← 다른 A, 조커로 받아치기<br>
 &nbsp;흑백 조커 ← ♠A, 컬러 조커로 받아치기<br>
