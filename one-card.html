@@ -398,7 +398,7 @@ function basicPlayable(c){
 function chainOk(prev,c){
   if(prev.j) return !!c.j;
   if(c.j) return false;
-  return c.r===prev.r || (c.s===prev.s && Math.abs(c.r-prev.r)===1);
+  return c.r===prev.r;   // 같은 숫자만 이어 내기
 }
 // 지금 낼 수 있는 카드 (첫 장 / 이어 내기)
 function legalNow(p, chain){
@@ -712,7 +712,7 @@ function showRanks(hiName, hiScore){
 const RULES=`<h2>규칙</h2><div class="rules">
 • 맨 위 카드와 <b>무늬</b>나 <b>숫자</b>가 같은 카드를 내요. 조커는 언제나 낼 수 있어요.<br>
 • 낼 카드가 없으면 <b>1장 먹고</b> 차례가 넘어가요. 카드를 먼저 다 내면 이겨요. 4등까지 순위를 정해요.<br>
-• <b>한 번에 여러 장</b>: 같은 숫자, 또는 같은 무늬의 이어진 숫자(계단)를 계속 낼 수 있어요. 예) ♠5 → ♥5 → ♥6 → ♥7<br>
+• <b>한 번에 여러 장</b>: 같은 숫자는 한 번에 여러 장 낼 수 있어요. 예) ♠5 → ♥5 → ♣5<br>
 • <b>${BANKRUPT}장</b> 이상 들고 있으면 파산(꼴찌)!<br><br>
 <b>공격 카드</b> (다음 사람이 먹어요, 받아치면 누적)<br>
 &nbsp;2 = 2장 · A = 3장 · ♠A = 5장 · 흑백 조커 = 5장 · 컬러 조커 = 7장<br>
