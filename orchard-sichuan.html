@@ -42,7 +42,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#1e3a14;font-family:
 .tile img{width:84%;height:84%;object-fit:contain;pointer-events:none}
 #path{position:absolute;left:0;top:0;width:1280px;height:720px;pointer-events:none;z-index:10}
 /* bottom */
-#bottom{position:absolute;left:0;right:0;bottom:0;height:64px;display:flex;align-items:center;gap:6px;padding:0 20px;background:#3e6b24cc;z-index:5;color:#fff;font-weight:800}
+#bottom{position:absolute;left:0;right:0;bottom:0;height:64px;display:flex;align-items:center;gap:6px;padding:0 20px;background:#3e6b24cc;z-index:5;color:#fff;font-weight:720}
 #trees{display:flex;gap:6px;flex:1}
 .tree{width:44px;height:52px;position:relative;font-size:38px;line-height:52px;text-align:center;filter:grayscale(.85) brightness(.9);opacity:.6}
 .tree.done{filter:none;opacity:1}
@@ -98,16 +98,16 @@ const FRUITS = ['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🍒','
 const FRUIT_NAMES = ['사과','배','귤','레몬','바나나','수박','포도','딸기','체리','복숭아','망고','파인애플','코코넛','키위','멜론','풋사과','토마토','아보카도'];
 // 단계 설정: 가로, 세로, 과일 종류 수, 제한시간(초)
 const STAGES = [
-  {c:8, r:4, k:8,  t:150},
-  {c:8, r:6, k:10, t:180},
-  {c:10,r:6, k:12, t:200},
-  {c:12,r:6, k:14, t:220},
-  {c:12,r:7, k:15, t:240},
-  {c:14,r:7, k:16, t:260},
-  {c:14,r:8, k:17, t:280},
-  {c:16,r:8, k:18, t:300},
+  {c:8, r:4, k:8,  t:135},
+  {c:8, r:6, k:10, t:162},
+  {c:10,r:6, k:12, t:180},
+  {c:12,r:6, k:14, t:198},
+  {c:12,r:7, k:15, t:216},
+  {c:14,r:7, k:16, t:234},
+  {c:14,r:8, k:17, t:252},
   {c:16,r:8, k:18, t:270},
-  {c:16,r:9, k:18, t:300},
+  {c:16,r:8, k:18, t:243},
+  {c:16,r:9, k:18, t:270},
 ];
 const HINTS_PER_STAGE = 3;
 const store = {
