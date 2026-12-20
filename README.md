@@ -9,5 +9,6 @@
 - [틀린그림 찾기 - 유럽 여행 편](https://bmwyongjoon.github.io/minigames/spot-diff.html)
 - [원카드](https://bmwyongjoon.github.io/minigames/one-card.html)
 - [우리집 과수원](https://bmwyongjoon.github.io/minigames/orchard-sichuan.html)
+- [조선의 궁수](https://bmwyongjoon.github.io/minigames/joseon-archer.html)
 
 파워리듬 음악: "Bow For Me" by Tricks & Traps (CC0, OpenGameArt)
