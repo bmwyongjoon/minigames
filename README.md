@@ -14,4 +14,4 @@
 
 파워리듬 음악: "Bow For Me" by Tricks & Traps (CC0, OpenGameArt)
 
-어중간한 장기 글꼴: Nanum Brush Script, Gowun Batang, Noto Serif TC (SIL Open Font License 1.1)
+어중간한 장기 글꼴: Nanum Brush Script, Gowun Batang, Noto Serif TC, Zhi Mang Xing (SIL Open Font License 1.1)
