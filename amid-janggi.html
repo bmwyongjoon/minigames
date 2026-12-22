@@ -319,7 +319,11 @@ function JanggiEngine(){
     TK1[ti]=k1;TK2[ti]=k2;TM[ti]=bm;TV[ti]=sv;TD[ti]=d;TF[ti]=best>=be?1:best<=a0?2:0;
     return best; }
 
-  /* 수 고르기. o={depth,time,noise,blunder,margin,book:[수...]} */
+  /* 사람 같은 실수. blind=잡을 수 있는 기물을 못 봄, miss=상대가 다음에 잡으러 오는 걸 못 봄 */
+  function humanSlip(o,list){const nb=Math.random()<(o.blind||0),nm=Math.random()<(o.miss||0);if(!nb&&!nm)return null;
+    let l=list.filter(x=>x.s>-MATE+200);if(nb)l=l.filter(x=>!b[x.m>>7]);if(!l.length)return null;
+    let best=null,bv=-1e9;for(const x of l){let v=x.s;if(nm){const c=make(x.m);v=-evalPos();unmake(x.m,c);}v+=Math.random()*(o.noise||0);if(v>bv){bv=v;best=x;}}return best;}
+  /* 수 고르기. o={depth,time,noise,blunder,miss,blind,margin,book:[수...]} */
   function think(o){
     nodes=0;stop=false;const t0=now();stopAt=t0+(o.time||1000);kill=[];HS.fill(0);path=[];histN=new Map();for(const x of hist)histN.set(x,(histN.get(x)||0)+1);
     const root=legalGame(); if(!root.length) return {move:PASS,score:0,depth:0,nodes:0};
@@ -337,8 +341,10 @@ function JanggiEngine(){
       if(Math.abs(best)>MATE-200&&d>=3)break; if(list.length===1)break; if(now()-t0>(o.time||1000)*0.55)break;
     }
     const top=list[0]; let pick=top;
+    if(o.miss&&top.s>=MATE-200&&Math.random()<(o.blind||0)){const hum=humanSlip({miss:1,blind:1,noise:o.noise},list);if(hum)return{move:hum.m,score:hum.s,depth:done,nodes,slip:true};}
     if(Math.abs(top.s)<MATE-200){
       if(o.book) for(const m of o.book){const x=list.find(y=>y.m===m);if(x&&x.s>=top.s-(o.margin||60)){pick=x;return{move:x.m,score:x.s,depth:done,nodes,book:true};}}
+      const hum=humanSlip(o,list);if(hum){return{move:hum.m,score:hum.s,depth:done,nodes,slip:true};}
       if(o.blunder&&Math.random()<o.blunder){const l=list.slice(0,8);pick=l[Math.random()*l.length|0];}
       else if(o.noise){let bv=-1e9;for(const x of list){if(x.s<top.s-o.noise*2)continue;const v=x.s+Math.random()*o.noise;if(v>bv){bv=v;pick=x;}}}
     }
@@ -366,18 +372,19 @@ function JanggiEngine(){
 }
 if(typeof module!=='undefined')module.exports=JanggiEngine;
 
-// 상대 실력 (1탄 → 10탄). depth=몇 수 앞, time=최대 생각 시간(ms), noise=엉뚱함(100=졸 반 개), blunder=실수 확률
+// 상대 실력 (1탄 → 10탄). depth=몇 수 앞, time=최대 생각 시간(ms), noise=엉뚱함(100=졸 반 개), blunder=아무 수나 둘 확률
+// miss=상대가 잡으러 오는 걸 못 볼 확률, blind=잡을 수 있는 기물을 못 볼 확률
 const LEVELS=[
- {depth:1,time:500, noise:160,blunder:.18,margin:200},
+ {depth:1,time:500, noise:150,miss:.55,blind:.45,margin:200},
+ {depth:1,time:500, noise:130,miss:.40,blind:.30,margin:200},
+ {depth:1,time:500, noise:120,miss:.25,blind:.18,margin:200},
+ {depth:1,time:500, noise:110,miss:.12,blind:.08,margin:200},
  {depth:1,time:500, noise:90, blunder:.06,margin:200},
  {depth:2,time:800, noise:150,blunder:.14,margin:150},
  {depth:2,time:800, noise:50, blunder:.04,margin:120},
  {depth:3,time:1000,noise:110,blunder:.08,margin:100},
  {depth:3,time:1200,noise:30, blunder:.01,margin:80},
  {depth:4,time:1500,noise:15, blunder:0,  margin:70},
- {depth:5,time:2500,noise:8,  blunder:0,  margin:60},
- {depth:7,time:3500,noise:4,  blunder:0,  margin:50},
- {depth:30,time:5000,noise:0, blunder:0,  margin:40},
 ];
 if(typeof module!=='undefined')module.exports=LEVELS;
 
