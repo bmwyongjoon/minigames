@@ -10,5 +10,8 @@
 - [원카드](https://bmwyongjoon.github.io/minigames/one-card.html)
 - [우리집 과수원](https://bmwyongjoon.github.io/minigames/orchard-sichuan.html)
 - [조선의 궁수](https://bmwyongjoon.github.io/minigames/joseon-archer.html)
+- [어중간한 장기](https://bmwyongjoon.github.io/minigames/amid-janggi.html)
 
 파워리듬 음악: "Bow For Me" by Tricks & Traps (CC0, OpenGameArt)
+
+어중간한 장기 글꼴: Nanum Brush Script, Gowun Batang, Noto Serif TC (SIL Open Font License 1.1)
